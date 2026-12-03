@@ -1,8 +1,7 @@
-import { createContext, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import API from '../api';
 import { doctors as staticDoctors } from '../assets/assets';
-
-export const AppContext = createContext()
+import { AppContext } from "./appContext";
 
 const AppContextProvider = (props) => {
 

@@ -36,6 +36,7 @@ const auth = (req, res, next) => {
 // Upload profile image
 router.post('/image', auth, upload.single('image'), async (req, res) => {
   try {
+    if (!req.file) return res.status(400).json({ msg: 'No image uploaded' });
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ msg: 'User not found' });
     user.image = `/uploads/${req.file.filename}`;
@@ -64,10 +65,10 @@ router.put('/', auth, async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ msg: 'User not found' });
     if (name) user.name = name;
-    if (phone) user.phone = phone;
-    if (address) user.address = address;
-    if (gender) user.gender = gender;
-    if (dob) user.dob = dob;
+    if (phone !== undefined) user.phone = phone;
+    if (address !== undefined) user.address = address;
+    if (gender !== undefined) user.gender = gender;
+    if (dob !== undefined) user.dob = dob;
     await user.save();
     res.json({ msg: 'Profile updated', user });
   } catch (err) {

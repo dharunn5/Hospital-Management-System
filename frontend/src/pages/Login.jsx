@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import API from '../api';
+import API, { getStoredToken } from '../api';
 
 const Login = () => {
 
@@ -7,7 +7,7 @@ const Login = () => {
 
   // If already logged in, redirect to home
   useEffect(() => {
-    if (localStorage.getItem('token')) {
+    if (getStoredToken()) {
       window.location.href = '/';
     }
   }, []);

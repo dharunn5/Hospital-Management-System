@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import API from "../api";
+import API, { getStoredToken, resolveImageUrl } from "../api";
 import { assets } from "../assets/assets";
 
 const defaultProfile = {
@@ -24,15 +24,24 @@ const MyProfile = () => {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = getStoredToken();
+        if (!token) {
+          window.location.href = '/login';
+          return;
+        }
         const res = await API.get('/profile', { headers: { Authorization: `Bearer ${token}` } });
         setUserData({
           ...defaultProfile,
           ...res.data,
           address: res.data.address || { line1: '', line2: '' },
-          image: res.data.image ? (res.data.image.startsWith('/uploads') ? `http://localhost:5000${res.data.image}` : res.data.image) : assets.profile_pic,
+          image: resolveImageUrl(res.data.image, assets.profile_pic),
         });
-      } catch {
+      } catch (err) {
+        if (err?.response?.status === 401) {
+          localStorage.removeItem('token');
+          window.location.href = '/login';
+          return;
+        }
         setMessage('Failed to load profile');
       } finally {
         setLoading(false);
@@ -60,7 +69,11 @@ const MyProfile = () => {
   const handleSave = async () => {
     try {
       setMessage("");
-      const token = localStorage.getItem('token');
+      const token = getStoredToken();
+      if (!token) {
+        window.location.href = '/login';
+        return;
+      }
       // Upload image if changed
       let imageUrl = userData.image;
       if (imgFile) {
@@ -69,7 +82,7 @@ const MyProfile = () => {
         const res = await API.post('/profile/image', formData, {
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'multipart/form-data' },
         });
-        imageUrl = `http://localhost:5000${res.data.image}`;
+        imageUrl = resolveImageUrl(res.data.image);
       }
       // Save profile
       const updateData = { ...userData, image: undefined };

@@ -33,6 +33,8 @@ router.post('/signup', async (req, res) => {
         to: user.email,
         subject: 'Welcome to Our Website!',
         text: `Thank you for signing up and logging in to our website. We are excited to have you as part of our community. If you have any questions or need support, feel free to contact us anytime. We wish you a wonderful experience using our platform!`
+      }).catch((mailErr) => {
+        console.error('Failed to send signup email:', mailErr.message);
       });
     }
     res.status(201).json({ msg: 'User created', user: { name: user.name, email: user.email } });

@@ -1,8 +1,9 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { AppContext } from '../context/AppContext'
+import { AppContext } from '../context/appContext'
 import { assets } from '../assets/assets'
 import RelatedDoctors from '../components/RelatedDoctors'
+import API, { getStoredToken, resolveImageUrl } from '../api'
 
 const Appointment = () => {
 
@@ -54,15 +55,18 @@ const Appointment = () => {
         });
         start.setMinutes(start.getMinutes() + 30);
       }
-      days.push(slots);
+      if (slots.length > 0) {
+        days.push(slots);
+      }
     }
     setDocSlots(days);
+    setSlotIndex(0);
+    setSlotTime('');
   }, []);
 
   const fetchBookedSlots = useCallback(async (doctorId) => {
     if (!doctorId) return;
     try {
-      const API = (await import('../api')).default;
       const res = await API.get(`/appointment/slots/${doctorId}`);
       setBookedSlots(res.data);
       getAvailableSlots(res.data);
@@ -107,7 +111,7 @@ const Appointment = () => {
         {/*------------------Docctor Details------------------*/}
         <div className='flex flex-col sm:flex-row gap-4'>
           <div>
-            <img className='bg-primary w-full sm:max-w-72 rounded-lg' src={docInfo.image} alt="" />
+            <img className='bg-primary w-full sm:max-w-72 rounded-lg' src={resolveImageUrl(docInfo.image)} alt={docInfo.name} />
           </div>
 
           <div className='flex-1 border border-gray-400 rounded-lg p-8 py-7 bg-white mx-2 sm:mx-0 mt-[-80px] sm:mt-0'>
@@ -138,7 +142,7 @@ const Appointment = () => {
           <div className='flex gap-3 items-center w-full overflow-x-scroll mt-4'>
             {
             docSlots.length && docSlots.map((item,index) => (
-              <div onClick={() => setSlotIndex(index)} className={`text-center py-6 min-w-16 rounded-full cursor-pointer 
+              <div onClick={() => { setSlotIndex(index); setSlotTime(''); }} className={`text-center py-6 min-w-16 rounded-full cursor-pointer 
                 ${slotIndex === index ? 'bg-primary text-white': 'border border-gray-200'}`} key={index}> 
                 <p>{item[0] && daysOfWeek[item[0].datetime.getDay()]}</p>
                 <p>{item[0] && item[0].datetime.getDate()}</p> 
@@ -184,9 +188,8 @@ const Appointment = () => {
                 
                 setIsBooking(true);
                 try {
-                  const token = localStorage.getItem('token');
-                  if (!token || token === 'undefined' || token === 'null') {
-                    localStorage.removeItem('token');
+                  const token = getStoredToken();
+                  if (!token) {
                     setToast({ show: true, type: 'error', message: 'Please login before booking.' });
                     setTimeout(() => {
                       setToast({ show: false, type: '', message: '' });
@@ -195,7 +198,7 @@ const Appointment = () => {
                     return;
                   }
 
-                  await (await import('../api')).default.post(
+                  await API.post(
                     '/appointment',
                     { 
                       doctor: docInfo._id, 

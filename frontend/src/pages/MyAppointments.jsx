@@ -1,6 +1,6 @@
 import { useEffect, useState, useContext } from "react";
-import API from "../api";
-import { AppContext } from "../context/AppContext";
+import API, { getStoredToken, resolveImageUrl } from "../api";
+import { AppContext } from "../context/appContext";
 import { assets } from "../assets/assets";
 
 const MyAppointments = () => {
@@ -12,10 +12,19 @@ const MyAppointments = () => {
   useEffect(() => {
     const fetchAppointments = async () => {     
       try {
-        const token = localStorage.getItem('token');
+        const token = getStoredToken();
+        if (!token) {
+          window.location.href = '/login';
+          return;
+        }
         const res = await API.get('/appointment', { headers: { Authorization: `Bearer ${token}` } });
         setAppointments(res.data);
-      } catch {
+      } catch (err) {
+        if (err?.response?.status === 401) {
+          localStorage.removeItem('token');
+          window.location.href = '/login';
+          return;
+        }
         setMessage('Failed to load appointments');
       } finally {
         setLoading(false);
@@ -26,7 +35,11 @@ const MyAppointments = () => {
 
   const handleCancel = async (id) => {
     try {
-      const token = localStorage.getItem('token');
+      const token = getStoredToken();
+      if (!token) {
+        window.location.href = '/login';
+        return;
+      }
       await API.put(`/appointment/${id}/cancel`, {}, { headers: { Authorization: `Bearer ${token}` } });
       setAppointments(appts => appts.map(a => a._id === id ? { ...a, status: 'cancelled' } : a));
       setMessage('Appointment cancelled');
@@ -50,7 +63,7 @@ const MyAppointments = () => {
             <div key={item._id}>
               <div className="grid grid-cols-[1fr_2fr] gap-4 sm:flex sm:gap-6 py-2 border-b items-center">
                 <div>
-                  <img className="w-32 bg-indigo-50" src={doc?.image && doc.image.startsWith('/uploads') ? `http://localhost:5000${doc.image}` : (doc?.image || assets.profile_pic)}   />
+                  <img className="w-32 bg-indigo-50" src={resolveImageUrl(doc?.image, assets.profile_pic)} alt={doc?.name || item.doctor} />
                 </div>
                 <div>
                   <p className="font-semibold text-lg">{doc?.name || item.doctor}</p>

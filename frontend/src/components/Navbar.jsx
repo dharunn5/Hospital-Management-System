@@ -1,30 +1,38 @@
 import { useEffect, useState } from 'react'
 import { assets } from '../assets/assets'
 import { NavLink, useNavigate } from 'react-router-dom'
+import API, { getStoredToken, resolveImageUrl } from '../api'
+
 const Navbar = () => {
 
     const navigate = useNavigate();
-    const [token, setToken] = useState(!!localStorage.getItem('token'));
+    const [token, setToken] = useState(() => !!getStoredToken());
     const [profilePic, setProfilePic] = useState(assets.profile_pic);
     // Sync token state with localStorage changes
     useEffect(() => {
-        const syncToken = () => setToken(!!localStorage.getItem('token'));
+        const syncToken = () => setToken(!!getStoredToken());
         window.addEventListener('storage', syncToken);
         return () => window.removeEventListener('storage', syncToken);
     }, []);
     // Fetch user profile image when token changes
     useEffect(() => {
         const fetchProfile = async () => {
-            if (!localStorage.getItem('token')) { setProfilePic(assets.profile_pic); return; }
+            const activeToken = getStoredToken();
+            if (!activeToken) {
+                setToken(false);
+                setProfilePic(assets.profile_pic);
+                return;
+            }
             try {
-                const API = (await import('../api')).default;
-                const token = localStorage.getItem('token');
-                const res = await API.get('/profile', { headers: { Authorization: `Bearer ${token}` } });
-                let img = res.data.image;
-                if (!img) img = assets.profile_pic;
-                else if (img.startsWith('/uploads')) img = `http://localhost:5000${img}`;
-                setProfilePic(img);
-            } catch { setProfilePic(assets.profile_pic); }
+                const res = await API.get('/profile', { headers: { Authorization: `Bearer ${activeToken}` } });
+                setProfilePic(resolveImageUrl(res.data.image, assets.profile_pic));
+            } catch (err) {
+                if (err?.response?.status === 401) {
+                    localStorage.removeItem('token');
+                    setToken(false);
+                }
+                setProfilePic(assets.profile_pic);
+            }
         };
         fetchProfile();
         // Listen for profile update event
@@ -68,8 +76,8 @@ const Navbar = () => {
                                 <img className='w-2.5' src={assets.dropdown_icon} alt="" />
                                 <div className='absolute top-0 right-0 pt-14 text-base font-medium text-gray-600 z-20 hidden group-hover:block'>
                                     <div className='min-w-48 bg-stone-100 rounded flex flex-col gap-4 p-4'>
-                                        <p onClick={() => navigate('my-profile')} className='hover:text-black cursor-pointer'>My Profile</p>
-                                        <p onClick={() => navigate('my-appointments')} className='hover:text-black cursor-pointer'>My Appointments</p>
+                                        <p onClick={() => navigate('/my-profile')} className='hover:text-black cursor-pointer'>My Profile</p>
+                                        <p onClick={() => navigate('/my-appointments')} className='hover:text-black cursor-pointer'>My Appointments</p>
                                         <p onClick={handleLogout} className='hover:text-black cursor-pointer'>Logout</p>
                                     </div>
                                 </div>

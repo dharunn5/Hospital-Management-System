@@ -1,18 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const Appointment = require('../models/Appointment');
+const Doctor = require('../models/Doctor');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { sendMail } = require('../utils/mailer');
-const path = require('path');
-
-// Static doctor list for backend email (sync with frontend)
-const doctors = [
-  { _id: 'doc1', name: 'Dr. Richard James', image: '/uploads/doc1.png', speciality: 'General physician' },
-  { _id: 'doc2', name: 'Dr. Emma Davis', image: '/uploads/doc2.png', speciality: 'Gynecologist' },
-  { _id: 'doc3', name: 'Dr. Sarah Patel', image: '/uploads/doc3.png', speciality: 'Dermatologist' },
-  // ... add all doctors here as in frontend assets.js
-];
 
 // Auth middleware
 const auth = (req, res, next) => {
@@ -31,6 +23,9 @@ const auth = (req, res, next) => {
 router.post('/', auth, async (req, res) => {
   try {
     const { doctor, date, time } = req.body;
+    if (!doctor || !date || !time) {
+      return res.status(400).json({ msg: 'Doctor, date, and time are required.' });
+    }
     // Prevent double booking for the same doctor/date/time globally
     const slotTaken = await Appointment.findOne({ doctor, date, time, status: 'booked' });
     if (slotTaken) return res.status(400).json({ msg: 'This slot is already booked. Please choose another.' });
@@ -40,8 +35,8 @@ router.post('/', auth, async (req, res) => {
     // Send confirmation email to user
     try {
       const user = await User.findById(req.user.id);
-      // Find doctor details
-      const doc = doctors.find(d => d._id === doctor || d.name === doctor) || { name: doctor };
+      if (user) {
+        const doc = (await Doctor.findOne({ $or: [{ _id: doctor }, { name: doctor }] })) || { name: doctor };
       const doctorImgUrl = doc.image ? `${process.env.BASE_URL || 'http://localhost:5000'}${doc.image}` : '';
       const html = `
         <div style="font-family:Arial,sans-serif;max-width:400px;margin:auto;padding:16px;border-radius:12px;background:#f9f9f9;">
@@ -58,11 +53,12 @@ router.post('/', auth, async (req, res) => {
           <p style="color:#555;">Thank you for using our hospital appointment system.</p>
         </div>
       `;
-      await sendMail({
-        to: user.email,
-        subject: 'Appointment Booked',
-        html
-      });
+        await sendMail({
+          to: user.email,
+          subject: 'Appointment Booked',
+          html
+        });
+      }
     } catch (e) {
       console.error('Failed to send appointment email:', e.message);
     }
