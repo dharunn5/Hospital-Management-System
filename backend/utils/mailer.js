@@ -11,12 +11,13 @@ const transporter = nodemailer.createTransport({
   dnsTimeout: 5000 // 5 seconds
 });
 
-async function sendMail({ to, subject, html }) {
+async function sendMail({ to, subject, html, text }) {
   return transporter.sendMail({
     from: process.env.SMTP_USER,
     to,
     subject,
-    html,
+    ...(html ? { html } : {}),
+    ...(text ? { text } : {}),
   });
 }
 

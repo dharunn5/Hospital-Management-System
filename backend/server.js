@@ -19,6 +19,12 @@ app.use('/api/appointment', appointmentRoutes);
 const doctorRoutes = require('./routes/doctor');
 app.use('/api/doctor', doctorRoutes);
 
+const adminRoutes = require('./routes/admin');
+app.use('/api/admin', adminRoutes);
+
+const doctorPanelRoutes = require('./routes/doctorPanel');
+app.use('/api/doctor-panel', doctorPanelRoutes);
+
 // Serve uploaded images
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 

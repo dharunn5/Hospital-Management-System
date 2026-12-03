@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import API, { getStoredToken } from '../api';
 
 const Login = () => {
 
-  const [state, setState] = useState('Sign Up');
+  const [state, setState] = useState('Login');
 
   // If already logged in, redirect to home
   useEffect(() => {
@@ -87,6 +88,10 @@ const Login = () => {
           ? <p>Already have an account? <span onClick={()=>setState('Login')} className='text-primary underline cursor-pointer'>Login here</span> </p>
           : <p>Create an new account? <span onClick={()=>setState('Sign Up')} className='text-primary underline cursor-pointer'>click here</span></p>
         }
+        <div className='w-full pt-3 mt-1 border-t border-gray-200 flex items-center justify-between text-xs text-gray-500'>
+          <Link to='/doctor' className='text-primary hover:underline'>Doctor Login / Sign Up</Link>
+          <Link to='/admin' className='text-primary hover:underline'>Admin Login</Link>
+        </div>
       </div>
     </form>
     </>

@@ -64,13 +64,20 @@ router.put('/', auth, async (req, res) => {
     const { name, phone, address, gender, dob } = req.body;
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ msg: 'User not found' });
-    if (name) user.name = name;
-    if (phone !== undefined) user.phone = phone;
-    if (address !== undefined) user.address = address;
-    if (gender !== undefined) user.gender = gender;
-    if (dob !== undefined) user.dob = dob;
+    if (name !== undefined && name.trim()) user.name = name.trim();
+    if (phone !== undefined) user.phone = String(phone);
+    if (address !== undefined) {
+      user.address = {
+        line1: String(address?.line1 || ''),
+        line2: String(address?.line2 || ''),
+      };
+    }
+    if (gender !== undefined) user.gender = String(gender);
+    if (dob !== undefined) user.dob = String(dob);
     await user.save();
-    res.json({ msg: 'Profile updated', user });
+    const safeUser = user.toObject();
+    delete safeUser.password;
+    res.json({ msg: 'Profile updated', user: safeUser });
   } catch (err) {
     res.status(500).json({ msg: 'Update error', error: err.message });
   }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import API from '../api';
 import { doctors as staticDoctors } from '../assets/assets';
 import { AppContext } from "./appContext";
@@ -8,27 +8,26 @@ const AppContextProvider = (props) => {
     const currencySymbol = "₹";
     const [doctors, setDoctors] = useState(staticDoctors);
 
-    useEffect(() => {
-        const fetchDoctors = async () => {
-            try {
-                const { data } = await API.get('/doctor');
-                if (Array.isArray(data) && data.length > 0) {
-                    console.log('Fetched doctors:', data);
-                    setDoctors(data);
-                } else {
-                    console.warn('Backend returned no doctors, using static fallback.');
-                    setDoctors(staticDoctors);
-                }
-            } catch (err) {
-                console.error('Error fetching doctors, using static fallback:', err);
+    const refreshDoctors = useCallback(async () => {
+        try {
+            const { data } = await API.get('/doctor');
+            if (Array.isArray(data) && data.length > 0) {
+                setDoctors(data);
+            } else {
                 setDoctors(staticDoctors);
             }
-        };
-        fetchDoctors();
+        } catch (err) {
+            console.error('Error fetching doctors, using static fallback:', err);
+            setDoctors(staticDoctors);
+        }
     }, []);
 
+    useEffect(() => {
+        refreshDoctors();
+    }, [refreshDoctors]);
+
     const value = {
-        doctors, currencySymbol
+        doctors, currencySymbol, refreshDoctors
     };
     return (
         <AppContext.Provider value={value}>

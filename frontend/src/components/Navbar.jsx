@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { assets } from '../assets/assets'
 import { NavLink, useNavigate } from 'react-router-dom'
 import API, { getStoredToken, resolveImageUrl } from '../api'
@@ -8,12 +8,27 @@ const Navbar = () => {
     const navigate = useNavigate();
     const [token, setToken] = useState(() => !!getStoredToken());
     const [profilePic, setProfilePic] = useState(assets.profile_pic);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const dropdownRef = useRef(null);
+
     // Sync token state with localStorage changes
     useEffect(() => {
         const syncToken = () => setToken(!!getStoredToken());
         window.addEventListener('storage', syncToken);
         return () => window.removeEventListener('storage', syncToken);
     }, []);
+
+    // Close dropdown on outside click
+    useEffect(() => {
+        const handleOutsideClick = (e) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+                setMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideClick);
+        return () => document.removeEventListener('mousedown', handleOutsideClick);
+    }, []);
+
     // Fetch user profile image when token changes
     useEffect(() => {
         const fetchProfile = async () => {
@@ -43,7 +58,13 @@ const Navbar = () => {
     const handleLogout = () => {
         localStorage.removeItem('token');
         setToken(false);
+        setMenuOpen(false);
         window.location.href = '/login';
+    };
+
+    const goTo = (path) => {
+        setMenuOpen(false);
+        navigate(path);
     };
 
     return (
@@ -68,22 +89,57 @@ const Navbar = () => {
                         <hr className='border-none outline-none h-0.5 bg-primary w-3/5 m-auto hidden' />
                     </NavLink>
                 </ul>
-                <div className='flex items-center gap-4'>
-                    {
-                        token
-                            ? <div className='flex items-center gap-2 cursor-pointer group relative'>
-                                <img className='w-8 rounded-full' src={profilePic} alt="userpicture" />
-                                <img className='w-2.5' src={assets.dropdown_icon} alt="" />
-                                <div className='absolute top-0 right-0 pt-14 text-base font-medium text-gray-600 z-20 hidden group-hover:block'>
-                                    <div className='min-w-48 bg-stone-100 rounded flex flex-col gap-4 p-4'>
-                                        <p onClick={() => navigate('/my-profile')} className='hover:text-black cursor-pointer'>My Profile</p>
-                                        <p onClick={() => navigate('/my-appointments')} className='hover:text-black cursor-pointer'>My Appointments</p>
-                                        <p onClick={handleLogout} className='hover:text-black cursor-pointer'>Logout</p>
-                                    </div>
-                                </div>
-                            </div> : <button className='bg-primary text-white px-8 py-3 rounded-full font-light hidden md:block' onClick={() => navigate('/login')}> Create Account</button>
-                    }
+                <div className='flex items-center gap-3 relative' ref={dropdownRef}>
+                    {token ? (
+                        <button
+                            type="button"
+                            onClick={() => setMenuOpen((prev) => !prev)}
+                            className='flex items-center gap-2 cursor-pointer'
+                        >
+                            <img className='w-8 h-8 rounded-full object-cover' src={profilePic} alt="userpicture" />
+                            <img className='w-2.5' src={assets.dropdown_icon} alt="menu" />
+                        </button>
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                className='bg-primary text-white px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-light'
+                                onClick={() => navigate('/login')}
+                            >
+                                Login
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setMenuOpen((prev) => !prev)}
+                                className='flex items-center gap-1.5 px-3 py-2.5 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50'
+                                aria-label="Open portals menu"
+                            >
+                                <img className='w-2.5' src={assets.dropdown_icon} alt="dropdown" />
+                            </button>
+                        </>
+                    )}
 
+                    {menuOpen && (
+                        <div className='absolute top-12 right-0 text-base font-medium text-gray-600 z-30'>
+                            <div className='min-w-48 bg-stone-100 rounded-lg shadow-lg border border-gray-200 flex flex-col gap-3 p-4'>
+                                {token && (
+                                    <>
+                                        <p onClick={() => goTo('/my-profile')} className='hover:text-black cursor-pointer'>My Profile</p>
+                                        <p onClick={() => goTo('/my-appointments')} className='hover:text-black cursor-pointer'>My Appointments</p>
+                                        <hr className='border-gray-300' />
+                                    </>
+                                )}
+                                <p onClick={() => goTo('/doctor')} className='hover:text-black cursor-pointer'>Doctor Panel</p>
+                                <p onClick={() => goTo('/admin')} className='hover:text-black cursor-pointer'>Admin Panel</p>
+                                {token && (
+                                    <>
+                                        <hr className='border-gray-300' />
+                                        <p onClick={handleLogout} className='hover:text-red-600 cursor-pointer'>Logout</p>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </>

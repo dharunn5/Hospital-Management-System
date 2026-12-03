@@ -9,6 +9,9 @@ import Appointment from './pages/Appointment'
 import Navbar from './components/Navbar'
 import Contact from './pages/Contact'
 import Footer from './components/Footer'
+import ScrollToTop from './components/ScrollToTop'
+import AdminPanel from './pages/AdminPanel'
+import DoctorPanel from './pages/DoctorPanel'
 
 const App = () => {
   return (
@@ -25,8 +28,11 @@ const App = () => {
         <Route path='/my-profile' element={<MyProfile />} />
         <Route path='/my-appointments' element={<MyAppointments />} />
         <Route path='/appointment/:docId' element={<Appointment />} />
+        <Route path='/admin' element={<AdminPanel />} />
+        <Route path='/doctor' element={<DoctorPanel />} />
       </Routes>
       <Footer/>
+      <ScrollToTop/>
     </div>
     </>
   )

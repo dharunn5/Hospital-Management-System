@@ -1,5 +1,5 @@
 import { useEffect, useState, useContext } from "react";
-import API, { getStoredToken, resolveImageUrl } from "../api";
+import API, { formatDoctorName, getStoredToken, resolveImageUrl, TOKEN_FEE } from "../api";
 import { AppContext } from "../context/appContext";
 import { assets } from "../assets/assets";
 
@@ -40,9 +40,9 @@ const MyAppointments = () => {
         window.location.href = '/login';
         return;
       }
-      await API.put(`/appointment/${id}/cancel`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await API.put(`/appointment/${id}/cancel`, {}, { headers: { Authorization: `Bearer ${token}` } });
       setAppointments(appts => appts.map(a => a._id === id ? { ...a, status: 'cancelled' } : a));
-      setMessage('Appointment cancelled');
+      setMessage(res.data?.msg || `Appointment cancelled. Token fee Rs. ${TOKEN_FEE} is non-refundable.`);
     } catch {
       setMessage('Cancel failed');
     }
@@ -63,13 +63,17 @@ const MyAppointments = () => {
             <div key={item._id}>
               <div className="grid grid-cols-[1fr_2fr] gap-4 sm:flex sm:gap-6 py-2 border-b items-center">
                 <div>
-                  <img className="w-32 bg-indigo-50" src={resolveImageUrl(doc?.image, assets.profile_pic)} alt={doc?.name || item.doctor} />
+                  <img className="w-32 bg-indigo-50" src={resolveImageUrl(doc?.image, assets.doctor_icon)} alt={formatDoctorName(doc?.name || item.doctor)} />
                 </div>
                 <div>
-                  <p className="font-semibold text-lg">{doc?.name || item.doctor}</p>
+                  <p className="font-semibold text-lg">{formatDoctorName(doc?.name || item.doctor)}</p>
                   <p className="text-gray-600">{doc?.speciality || ""}</p>
                   <p>Date: {item.date}</p>
                   <p>Time: {item.time}</p>
+                  <p className="text-xs text-gray-600">
+                    Token Fee Paid: Rs. {item.tokenFee || TOKEN_FEE}{" "}
+                    <span className="text-amber-700">(non-refundable if cancelled)</span>
+                  </p>
                   <p>Status: <span className={item.status === 'cancelled' ? 'text-red-500' : 'text-green-600'}>{item.status}</span></p>
                 </div>
                 <div className="flex flex-col gap-2">
