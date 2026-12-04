@@ -75,9 +75,21 @@ const MyAppointments = () => {
                     <span className="text-amber-700">(non-refundable if cancelled)</span>
                   </p>
                   <p>Status: <span className={item.status === 'cancelled' ? 'text-red-500' : 'text-green-600'}>{item.status}</span></p>
+                  {item.consultationStatus && item.consultationStatus !== 'pending' && (
+                    <p className="text-xs mt-1">
+                      Visit Status:{" "}
+                      <span className={item.consultationStatus === 'consulted' ? 'text-green-700 font-medium' : 'text-amber-700 font-medium'}>
+                        {item.consultationStatus === 'consulted' ? 'Consulted' : 'Not Visited'}
+                      </span>
+                    </p>
+                  )}
+                  {item.consultationNotes && (
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      Doctor Notes: {item.consultationNotes}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-col gap-2">
-                  <button className="bg-blue-200 px-3 py-1 rounded mb-1" disabled>Pay Online</button>
                   <button
                     className="bg-red-500 text-white px-3 py-1 rounded disabled:opacity-50"
                     disabled={item.status === 'cancelled'}

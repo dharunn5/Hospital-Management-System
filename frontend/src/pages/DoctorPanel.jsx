@@ -8,6 +8,7 @@ import API, {
   INITIAL_DOCTOR_FORM,
   inputToAppDate,
   parseAppDate,
+  parseTime12hToMinutes,
   resolveImageUrl,
   toAppDate,
 } from '../api';
@@ -16,6 +17,14 @@ import CalendarPicker from '../components/CalendarPicker';
 import DoctorFormFields from '../components/DoctorFormFields';
 
 const INTERVAL_PRESETS = [10, 15, 20, 30, 45, 60];
+
+const isAppointmentTimeCrossed = (dateStr, timeStr) => {
+  const dateObj = parseAppDate(dateStr);
+  const mins = parseTime12hToMinutes(timeStr);
+  if (!dateObj || mins === null) return false;
+  dateObj.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+  return dateObj <= new Date();
+};
 
 const DoctorPanel = () => {
   const [doctorToken, setDoctorToken] = useState(() => getStoredToken('doctorToken'));
@@ -46,13 +55,24 @@ const DoctorPanel = () => {
 
   // Appointments & Emergency mail state
   const [selectedMailDate, setSelectedMailDate] = useState(todayStr);
+  const [apptDateFilter, setApptDateFilter] = useState('');
   const [apptFilter, setApptFilter] = useState('all');
+  const [notesDrafts, setNotesDrafts] = useState({});
+  const [editingConsultId, setEditingConsultId] = useState(null);
+  const [savingConsultId, setSavingConsultId] = useState(null);
   const [mailSubject, setMailSubject] = useState('');
   const [mailMessage, setMailMessage] = useState('');
   const [sendingMail, setSendingMail] = useState(false);
   const [mailResult, setMailResult] = useState(null);
 
-  const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [feedback, setFeedback] = useState(() => {
+    const flash = sessionStorage.getItem('doctorFlash');
+    if (flash) {
+      sessionStorage.removeItem('doctorFlash');
+      return { type: 'success', text: flash };
+    }
+    return { type: '', text: '' };
+  });
 
   useEffect(() => {
     if (!feedback.text) return;
@@ -154,21 +174,6 @@ const DoctorPanel = () => {
     }
   };
 
-  const handleToggleAvailability = async () => {
-    if (!doctor) return;
-    try {
-      const res = await API.put(
-        '/doctor-panel/profile',
-        { available: !doctor.available },
-        { headers: authHeaders(doctorToken) }
-      );
-      setDoctor(res.data.doctor);
-      setFeedback({ type: 'success', text: `Marked as ${res.data.doctor.available ? 'Available' : 'Unavailable'}` });
-    } catch (err) {
-      setFeedback({ type: 'error', text: err?.response?.data?.msg || 'Failed to update availability' });
-    }
-  };
-
   // Calendar selection handlers for Create Appointments
   const toggleScheduleDate = (dateStr) => {
     setScheduleDates((prev) =>
@@ -229,8 +234,8 @@ const DoctorPanel = () => {
         },
         { headers: authHeaders(doctorToken) }
       );
-      setFeedback({ type: 'success', text: res.data.msg });
-      await loadDoctorData(doctorToken);
+      sessionStorage.setItem('doctorFlash', res.data.msg);
+      window.location.reload();
     } catch (err) {
       setFeedback({ type: 'error', text: err?.response?.data?.msg || 'Failed to save schedule' });
     } finally {
@@ -318,11 +323,54 @@ const DoctorPanel = () => {
     [appointments, selectedMailDate]
   );
 
+  const handleUpdateConsultation = async (apptId, consultationStatus) => {
+    setSavingConsultId(apptId);
+    try {
+      const notes = notesDrafts[apptId] ?? '';
+      const res = await API.patch(
+        `/doctor-panel/appointments/${apptId}/consultation`,
+        { consultationStatus, consultationNotes: notes },
+        { headers: authHeaders(doctorToken) }
+      );
+      setAppointments((prev) =>
+        prev.map((a) => (a._id === apptId ? res.data.appointment : a))
+      );
+      setEditingConsultId(null);
+      setFeedback({ type: 'success', text: res.data.msg });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err?.response?.data?.msg || 'Failed to update consultation status',
+      });
+    } finally {
+      setSavingConsultId(null);
+    }
+  };
+
+  const appointmentDatesList = useMemo(() => {
+    const unique = new Set();
+    appointments.forEach((a) => {
+      if (a.date) unique.add(a.date);
+    });
+    return Array.from(unique).sort((a, b) => {
+      const da = parseAppDate(a)?.getTime() || 0;
+      const db = parseAppDate(b)?.getTime() || 0;
+      return da - db;
+    });
+  }, [appointments]);
+
   const visibleAppointments = useMemo(() => {
-    if (apptFilter === 'today') return appointments.filter((a) => a.date === todayStr);
-    if (apptFilter === 'booked') return appointments.filter((a) => a.status === 'booked');
-    return appointments;
-  }, [appointments, apptFilter, todayStr]);
+    return appointments.filter((a) => {
+      if (apptDateFilter && a.date !== apptDateFilter) return false;
+      if (apptFilter === 'visited') return a.consultationStatus === 'consulted';
+      if (apptFilter === 'not_visited') return a.consultationStatus === 'not_visited';
+      if (apptFilter === 'pending') {
+        return a.status === 'booked' && (!a.consultationStatus || a.consultationStatus === 'pending');
+      }
+      if (apptFilter === 'cancelled') return a.status === 'cancelled';
+      return true;
+    });
+  }, [appointments, apptDateFilter, apptFilter]);
 
   if (!doctorToken) {
     return (
@@ -432,16 +480,6 @@ const DoctorPanel = () => {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <button
-            onClick={handleToggleAvailability}
-            className={`px-4 py-2 rounded-full text-sm font-medium border ${
-              doctor?.available !== false
-                ? 'bg-green-50 border-green-300 text-green-700'
-                : 'bg-gray-100 border-gray-300 text-gray-600'
-            }`}
-          >
-            {doctor?.available !== false ? 'Status: Available' : 'Status: Unavailable'}
-          </button>
           <button
             onClick={handleLogout}
             className="px-5 py-2 rounded-full border border-gray-300 text-sm text-gray-700 hover:bg-gray-100"
@@ -869,59 +907,209 @@ const DoctorPanel = () => {
 
           {activeTab === 'appointments' && (
             <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold text-gray-800">My Appointments</h2>
-                <div className="flex gap-1.5">
-                  {[
-                    { id: 'all', label: 'All' },
-                    { id: 'today', label: 'Today' },
-                    { id: 'booked', label: 'Booked' },
-                  ].map((f) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs text-gray-500">Filter by Date:</label>
+                  <input
+                    type="date"
+                    value={apptDateFilter ? appDateToInput(apptDateFilter) : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setApptDateFilter(val ? inputToAppDate(val) : '');
+                    }}
+                    className="border border-gray-300 rounded-lg px-2.5 py-1 text-xs"
+                  />
+                  {apptDateFilter && (
                     <button
-                      key={f.id}
                       type="button"
-                      onClick={() => setApptFilter(f.id)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium border ${
-                        apptFilter === f.id
+                      onClick={() => setApptDateFilter('')}
+                      className="text-xs text-primary underline"
+                    >
+                      All Dates
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {appointmentDatesList.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setApptDateFilter('')}
+                    className={`px-3 py-1 rounded-full text-xs border ${
+                      apptDateFilter === ''
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-gray-50 text-gray-700 border-gray-200'
+                    }`}
+                  >
+                    All Dates
+                  </button>
+                  {appointmentDatesList.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setApptDateFilter(d)}
+                      className={`px-3 py-1 rounded-full text-xs border ${
+                        apptDateFilter === d
                           ? 'bg-primary text-white border-primary'
                           : 'bg-gray-50 text-gray-700 border-gray-200'
                       }`}
                     >
-                      {f.label}
+                      {d === todayStr ? `Today (${d})` : d}
                     </button>
                   ))}
                 </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'visited', label: 'Visited' },
+                  { id: 'not_visited', label: 'Not Visited' },
+                  { id: 'pending', label: 'Pending' },
+                  { id: 'cancelled', label: 'Cancelled' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setApptFilter(f.id)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium border ${
+                      apptFilter === f.id
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-gray-50 text-gray-700 border-gray-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
 
               {visibleAppointments.length === 0 ? (
-                <p className="text-sm text-gray-500 py-8 text-center">No appointments found.</p>
+                <p className="text-sm text-gray-500 py-8 text-center">No appointments found for the selected date/filter.</p>
               ) : (
-                <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
-                  {visibleAppointments.map((appt) => (
-                    <div
-                      key={appt._id}
-                      className="flex flex-wrap items-center justify-between gap-3 p-3.5 border border-gray-200 rounded-lg"
-                    >
-                      <div className="text-sm">
-                        <p className="font-semibold text-gray-800">{appt.user?.name || 'Patient'}</p>
-                        <p className="text-xs text-gray-500">
-                          {appt.user?.email || 'No email'} {appt.user?.phone ? `• ${appt.user.phone}` : ''}
-                        </p>
-                        <p className="text-xs text-gray-600 mt-1">
-                          Date: <b>{appt.date}</b> • Time: <b>{appt.time}</b>
-                        </p>
-                      </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${
-                          appt.status === 'cancelled'
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-green-100 text-green-700'
-                        }`}
+                <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
+                  {visibleAppointments.map((appt) => {
+                    const timeCrossed =
+                      appt.status === 'booked' && isAppointmentTimeCrossed(appt.date, appt.time);
+                    const consultState = appt.consultationStatus || 'pending';
+                    const isMarked = consultState === 'consulted' || consultState === 'not_visited';
+                    const showEditor = timeCrossed && (!isMarked || editingConsultId === appt._id);
+                    const draftNote =
+                      notesDrafts[appt._id] !== undefined
+                        ? notesDrafts[appt._id]
+                        : appt.consultationNotes || '';
+
+                    return (
+                      <div
+                        key={appt._id}
+                        className="p-4 border border-gray-200 rounded-lg space-y-3"
                       >
-                        {appt.status}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="text-sm">
+                            <p className="font-semibold text-gray-800">{appt.user?.name || 'Patient'}</p>
+                            <p className="text-xs text-gray-500">
+                              {appt.user?.email || 'No email'} {appt.user?.phone ? `• ${appt.user.phone}` : ''}
+                            </p>
+                            <p className="text-xs text-gray-600 mt-1">
+                              Date: <b>{appt.date}</b> • Time: <b>{appt.time}</b>
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {consultState === 'consulted' && (
+                              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                                Visited / Consulted
+                              </span>
+                            )}
+                            {consultState === 'not_visited' && (
+                              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                                Not Visited
+                              </span>
+                            )}
+                            {appt.status === 'booked' && !timeCrossed && (
+                              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700">
+                                Upcoming
+                              </span>
+                            )}
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${
+                                appt.status === 'cancelled'
+                                  ? 'bg-red-100 text-red-700'
+                                  : 'bg-green-100 text-green-700'
+                              }`}
+                            >
+                              {appt.status}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isMarked && editingConsultId !== appt._id && (
+                          <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs text-gray-700 flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <span className="font-semibold">Consultation Notes: </span>
+                              {appt.consultationNotes ? appt.consultationNotes : 'No notes added.'}
+                            </div>
+                            {timeCrossed && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotesDrafts((prev) => ({
+                                    ...prev,
+                                    [appt._id]: appt.consultationNotes || '',
+                                  }));
+                                  setEditingConsultId(appt._id);
+                                }}
+                                className="text-primary underline shrink-0"
+                              >
+                                Edit Status / Notes
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {showEditor && (
+                          <div className="p-3 rounded-lg bg-indigo-50/50 border border-indigo-100 space-y-2">
+                            <textarea
+                              rows={2}
+                              value={draftNote}
+                              onChange={(e) =>
+                                setNotesDrafts((prev) => ({ ...prev, [appt._id]: e.target.value }))
+                              }
+                              placeholder="Type consultation notes (optional)..."
+                              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs bg-white"
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={savingConsultId === appt._id}
+                                onClick={() => handleUpdateConsultation(appt._id, 'consulted')}
+                                className="px-3.5 py-1.5 rounded-lg bg-green-600 text-white text-xs font-medium hover:bg-green-700 disabled:opacity-50"
+                              >
+                                {draftNote.trim() ? 'Consulted with Notes' : 'Consulted'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingConsultId === appt._id}
+                                onClick={() => handleUpdateConsultation(appt._id, 'not_visited')}
+                                className="px-3.5 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50"
+                              >
+                                Not Visited
+                              </button>
+                              {editingConsultId === appt._id && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingConsultId(null)}
+                                  className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs text-gray-600"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

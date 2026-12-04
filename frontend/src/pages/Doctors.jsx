@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AppContext } from '../context/appContext'
-import { formatDoctorName, resolveImageUrl, TOKEN_FEE } from '../api'
+import { formatDoctorName, resolveImageUrl } from '../api'
 import { assets } from '../assets/assets'
 
 const Doctors = () => {
@@ -36,18 +36,12 @@ const Doctors = () => {
           <div className='w-full grid grid-cols-auto gap-4 gap-y-6'>
             {
               filterDoc.map((item,index)=>( 
-                <div onClick={()=>navigate(`/appointment/${item._id}`, { state: { scrollToSpeciality: true } })} key={index} className='border border-blue-200 rounded-xl overflow-hidden cursor-pointer hover:-translate-y-2 transition-all duration-500'>
+                <div onClick={()=>{navigate(`/appointment/${item._id}`); window.scrollTo(0,0);}} key={index} className='border border-blue-200 rounded-xl overflow-hidden cursor-pointer hover:-translate-y-2 transition-all duration-500'>
                     <img className='bg-blue-50 w-full aspect-square object-cover' src={resolveImageUrl(item.image, assets.doctor_icon)} alt={formatDoctorName(item.name)} />
                     <div className='p-4'>
-                        <div className='flex items-center gap-2 text-sm text-center text-green-500'>
-                            <p className='w-2 h-2 bg-green-500 rounded-full'></p> <p>Available</p>
-                        </div>
                         <p className='text-green-900 text-lg font-medium'>{formatDoctorName(item.name)}</p>
                         <p className='text-gray-600 text-sm'>{item.speciality}</p>
                         <p className='text-gray-700 text-xs font-medium mt-2'>Fee: {currencySymbol}{item.fees}</p>
-                        <p className='text-amber-700 text-[11px] mt-0.5'>
-                          Token Fee: {currencySymbol}{TOKEN_FEE} (non-refundable if cancelled)
-                        </p>
                     </div>
                 </div>
             ))

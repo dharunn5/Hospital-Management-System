@@ -37,6 +37,10 @@ const Appointment = () => {
   };
 
   useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [docId]);
+
+  useEffect(() => {
     const doc = doctors.find((d) => d._id === docId);
     setDocInfo(doc || null);
   }, [doctors, docId]);

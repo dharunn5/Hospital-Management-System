@@ -139,15 +139,6 @@ const AdminPanel = () => {
     }
   };
 
-  const handleToggleAvailability = async (id) => {
-    try {
-      await API.patch(`/admin/doctors/${id}/availability`, {}, { headers: authHeaders(adminToken) });
-      await Promise.all([loadAdminData(adminToken), refreshDoctors?.()]);
-    } catch (err) {
-      showFeedback('error', err?.response?.data?.msg || 'Failed to toggle availability');
-    }
-  };
-
   const handleDeleteDoctor = async (id) => {
     try {
       await API.delete(`/admin/doctors/${id}`, { headers: authHeaders(adminToken) });
@@ -412,14 +403,6 @@ const AdminPanel = () => {
                               </div>
                               <p className="text-gray-600">{doc.speciality} • {doc.degree}</p>
                               {doc.email && <p className="text-gray-500 text-xs">{doc.email}</p>}
-                              <label className="inline-flex items-center gap-2 mt-2 text-xs text-gray-600 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={doc.available !== false}
-                                  onChange={() => handleToggleAvailability(doc._id)}
-                                />
-                                Available for booking
-                              </label>
                             </div>
                           </div>
                           <div className="flex flex-col gap-1.5 shrink-0">
