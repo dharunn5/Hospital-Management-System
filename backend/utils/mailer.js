@@ -1,24 +1,37 @@
 const nodemailer = require('nodemailer');
 
+const smtpPort = Number(process.env.SMTP_PORT) || 587;
+const smtpUser = (process.env.SMTP_USER || '').trim();
+const smtpPass = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
+
 const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: process.env.SMTP_PORT,
-  secure: false, // true for 465, false for other ports
+  host: (process.env.SMTP_HOST || '').trim(),
+  port: smtpPort,
+  secure: smtpPort === 465,
   auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
+    user: smtpUser,
+    pass: smtpPass,
   },
-  dnsTimeout: 5000 // 5 seconds
+  dnsTimeout: 5000,
 });
 
 async function sendMail({ to, subject, html, text }) {
-  return transporter.sendMail({
-    from: process.env.SMTP_USER,
-    to,
-    subject,
-    ...(html ? { html } : {}),
-    ...(text ? { text } : {}),
-  });
+  try {
+    return await transporter.sendMail({
+      from: (process.env.FROM_EMAIL || smtpUser).trim(),
+      to,
+      subject,
+      ...(html ? { html } : {}),
+      ...(text ? { text } : {}),
+    });
+  } catch (err) {
+    if (err.code === 'EAUTH' || err.responseCode === 535) {
+      throw new Error(
+        'SMTP authentication failed (535). Check SMTP_USER and use a valid 16-character Google App Password in backend/.env, then restart the backend.'
+      );
+    }
+    throw err;
+  }
 }
 
 module.exports = { sendMail };

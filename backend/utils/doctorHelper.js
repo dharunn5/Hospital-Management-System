@@ -117,4 +117,25 @@ function generateTimeSlots(startTime, endTime, intervalMinutes) {
   return slots;
 }
 
-module.exports = { createDoctorRecord, formatDoctorName, generateTimeSlots };
+function parseAppointmentDateTime(dateStr, timeStr) {
+  const dateParts = String(dateStr || '').trim().split('/');
+  if (dateParts.length !== 3) return null;
+  const [day, month, year] = dateParts.map(Number);
+  const timeMatch = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(timeStr || '').trim());
+  if (!day || !month || !year || !timeMatch) return null;
+
+  let hours = Number(timeMatch[1]);
+  const mins = Number(timeMatch[2]);
+  const period = timeMatch[3].toUpperCase();
+  if (period === 'PM' && hours !== 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+
+  return new Date(year, month - 1, day, hours, mins, 0, 0);
+}
+
+module.exports = {
+  createDoctorRecord,
+  formatDoctorName,
+  generateTimeSlots,
+  parseAppointmentDateTime,
+};

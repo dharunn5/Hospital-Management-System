@@ -6,7 +6,7 @@ const DoctorSchedule = require('../models/DoctorSchedule');
 const Appointment = require('../models/Appointment');
 const { authDoctor } = require('../middleware/auth');
 const { uploadDoctorImage } = require('../middleware/upload');
-const { createDoctorRecord, generateTimeSlots } = require('../utils/doctorHelper');
+const { createDoctorRecord, generateTimeSlots, parseAppointmentDateTime } = require('../utils/doctorHelper');
 const { sendMail } = require('../utils/mailer');
 
 const router = express.Router();
@@ -111,6 +111,47 @@ router.get('/appointments', authDoctor, async (req, res) => {
     res.json(appointments);
   } catch (err) {
     res.status(500).json({ msg: 'Failed to fetch doctor appointments', error: err.message });
+  }
+});
+
+// Mark appointment as consulted (visited) or not visited with optional notes after appointment time has passed
+router.patch('/appointments/:id/consultation', authDoctor, async (req, res) => {
+  try {
+    const { consultationStatus, consultationNotes } = req.body;
+    if (!['consulted', 'not_visited'].includes(consultationStatus)) {
+      return res.status(400).json({ msg: 'consultationStatus must be consulted or not_visited' });
+    }
+
+    const appt = await Appointment.findOne({
+      _id: req.params.id,
+      doctor: { $in: [req.doctor._id, req.doctor.name] },
+    }).populate('user', 'name email phone');
+
+    if (!appt) {
+      return res.status(404).json({ msg: 'Appointment not found' });
+    }
+    if (appt.status === 'cancelled') {
+      return res.status(400).json({ msg: 'Cannot update consultation status for a cancelled appointment' });
+    }
+
+    const apptDate = parseAppointmentDateTime(appt.date, appt.time);
+    if (apptDate && apptDate > new Date()) {
+      return res.status(400).json({
+        msg: 'Consultation status can only be updated after the appointment time has passed.',
+      });
+    }
+
+    appt.consultationStatus = consultationStatus;
+    appt.consultationNotes = String(consultationNotes || '').trim();
+    appt.consultedAt = new Date();
+    await appt.save();
+
+    res.json({
+      msg: consultationStatus === 'consulted' ? 'Marked as consulted.' : 'Marked as not visited.',
+      appointment: appt,
+    });
+  } catch (err) {
+    res.status(500).json({ msg: 'Failed to update consultation status', error: err.message });
   }
 });
 
